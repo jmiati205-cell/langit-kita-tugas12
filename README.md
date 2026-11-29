@@ -1,4 +1,4 @@
-# Langit Kita — Aplikasi Cuaca (UTS Pemrograman Mobile 2026/2027)
+# Langit Kita — Aplikasi Cuaca (Pemrograman Mobile 2026/2027)
 
 Aplikasi Flutter portal mahasiswa dengan tema cuaca pink soft.
 
