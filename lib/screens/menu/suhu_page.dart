@@ -3,14 +3,22 @@ import '../../core/theme.dart';
 import '../../data/dummy_data.dart';
 import '../../widgets/common.dart';
 
-class SuhuPage extends StatelessWidget {
+Color _warnaSuhu(int suhu) {
+  if (suhu >= 33) return AppColors.danger;
+  if (suhu >= 30) return const Color(0xFFD99A00);
+  return AppColors.info;
+}
+
+/// Menu Suhu (padanan "Nilai"): ringkasan, GRAFIK BATANG, dan bar per kota.
+class SuhuPage extends StatefulWidget {
   const SuhuPage({super.key});
 
-  Color _warna(int suhu) {
-    if (suhu >= 33) return AppColors.danger;
-    if (suhu >= 30) return const Color(0xFFD99A00);
-    return AppColors.info;
-  }
+  @override
+  State<SuhuPage> createState() => _SuhuPageState();
+}
+
+class _SuhuPageState extends State<SuhuPage> {
+  bool _tampilSuhu = true; // true = grafik suhu, false = grafik kelembapan
 
   @override
   Widget build(BuildContext context) {
@@ -84,6 +92,24 @@ class SuhuPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
+          const SectionTitle('Grafik Antar Kota'),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _pilihan('Suhu (°C)', true),
+                    const SizedBox(width: 8),
+                    _pilihan('Kelembapan (%)', false),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _GrafikBatang(tampilSuhu: _tampilSuhu),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
           const SectionTitle('Suhu per Kota'),
           ...daftarKota.map(
             (k) => Padding(
@@ -104,12 +130,12 @@ class SuhuPage extends StatelessWidget {
                           height: 38,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: _warna(k.suhu).withValues(alpha: 0.12),
+                            color: _warnaSuhu(k.suhu).withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text('${k.suhu}°',
                               style: TextStyle(
-                                  color: _warna(k.suhu),
+                                  color: _warnaSuhu(k.suhu),
                                   fontWeight: FontWeight.w800)),
                         ),
                       ],
@@ -121,7 +147,7 @@ class SuhuPage extends StatelessWidget {
                         value: k.suhu / 40,
                         minHeight: 8,
                         backgroundColor: AppColors.border,
-                        color: _warna(k.suhu),
+                        color: _warnaSuhu(k.suhu),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -131,6 +157,120 @@ class SuhuPage extends StatelessWidget {
                   ],
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pilihan(String label, bool untukSuhu) {
+    final aktif = _tampilSuhu == untukSuhu;
+    return ChoiceChip(
+      label: Text(label),
+      selected: aktif,
+      showCheckmark: false,
+      onSelected: (_) => setState(() => _tampilSuhu = untukSuhu),
+      selectedColor: AppColors.primary,
+      backgroundColor: Colors.white,
+      side: const BorderSide(color: AppColors.border),
+      labelStyle: TextStyle(
+          color: aktif ? Colors.white : AppColors.text,
+          fontSize: 12,
+          fontWeight: FontWeight.w600),
+    );
+  }
+}
+
+/// Grafik batang vertikal untuk 8 kota (dibuat dari widget dasar Flutter,
+/// tanpa package tambahan). Tinggi batang beranimasi saat data berganti.
+class _GrafikBatang extends StatelessWidget {
+  final bool tampilSuhu;
+  const _GrafikBatang({required this.tampilSuhu});
+
+  static const double _tinggiBatang = 150;
+  static const double _tinggiLabel = 22; // area kode kota di bawah batang
+  static const double _ruangAtas = 24; // ruang untuk angka di atas batang
+
+  @override
+  Widget build(BuildContext context) {
+    final nilai = daftarKota
+        .map((k) => (tampilSuhu ? k.suhu : k.lembap).toDouble())
+        .toList();
+    final maks = tampilSuhu ? 40.0 : 100.0;
+    final rata = nilai.reduce((a, b) => a + b) / nilai.length;
+    final satuan = tampilSuhu ? '°' : '%';
+
+    return SizedBox(
+      height: _tinggiBatang + _tinggiLabel + _ruangAtas,
+      child: Stack(
+        children: [
+          // garis bantu 25% / 50% / 75% / 100%
+          for (final f in [0.25, 0.5, 0.75, 1.0])
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: _tinggiLabel + _tinggiBatang * f,
+              child: Container(height: 1, color: AppColors.border),
+            ),
+          // garis rata-rata
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: _tinggiLabel + _tinggiBatang * (rata / maks),
+            child: Container(height: 1.5, color: const Color(0xFFD99A00)),
+          ),
+          Positioned(
+            right: 0,
+            bottom: _tinggiLabel + _tinggiBatang * (rata / maks) + 3,
+            child: Text('Rata-rata ${rata.toStringAsFixed(1)}$satuan',
+                style: const TextStyle(
+                    fontSize: 9,
+                    color: Color(0xFFB07A00),
+                    fontWeight: FontWeight.w700)),
+          ),
+          // batang
+          Positioned.fill(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(daftarKota.length, (i) {
+                final k = daftarKota[i];
+                final warna = tampilSuhu ? _warnaSuhu(k.suhu) : AppColors.info;
+                return Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text('${nilai[i].round()}',
+                          style: const TextStyle(
+                              fontSize: 10, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: nilai[i] / maks),
+                        duration: const Duration(milliseconds: 700),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, v, __) => Container(
+                          width: 22,
+                          height: _tinggiBatang * v,
+                          decoration: BoxDecoration(
+                            color: warna,
+                            borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(8)),
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        height: _tinggiLabel,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Text(k.kode,
+                              style: const TextStyle(
+                                  fontSize: 10, color: AppColors.textSoft)),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
             ),
           ),
         ],
